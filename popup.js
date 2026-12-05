@@ -6,7 +6,7 @@ const LOREM = [
 ];
 
 const DEFAULT_CFG = {
-  version: '1.4.0',
+  version: '1.4.1',
   settings: {
     typeLabel: 'Type',
     subtypeLabel: 'Subtype',
@@ -19,7 +19,7 @@ const DEFAULT_CFG = {
     searchTerm: 'a',
     listRows: 2,
     practicalRows: 2,
-    lateScanMs: 2000,
+    lateScanMs: 0,
     fastFill: true,
     textTemplate: 'QA {label} {stamp}',
     textareaTemplate: 'QA test text for {label} ({type}) {stamp}',
@@ -55,7 +55,9 @@ const MIGRATIONS = [
   {
     parent: ['overrides', 'New Hire Requests'],
     old: { From: ['-450', '-230'], To: ['-240', '-20'] }
-  }
+  },
+  // 1.4.1: the late-form watch is off by default; a saved value still at the old default 2000 is switched off too
+  { parent: ['settings'], old: { lateScanMs: 2000 } }
 ];
 
 const $ = (id) => document.getElementById(id);

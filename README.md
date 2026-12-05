@@ -1,4 +1,4 @@
-# CHub Form Filler (QA) — v1.4.0
+# CHub Form Filler (QA) — v1.4.1
 
 Fills CommitteeHub submission forms with test data for manual testing. Works in Edge and Brave, in normal and private windows.
 
@@ -28,7 +28,7 @@ The extension:
 - Reads the Type from the form and never changes it. Type-specific overrides use that Type text.
 - Fills **Subtype** if it's empty and confirms CHub's popup. A Subtype change resets the form data.
 - Never touches **Business Unit** (`skipLabels`), because changing it also resets the form data.
-- Fills every other visible field, in up to 3 passes so fields that appear after an answer are filled too. When the page goes quiet it scans once more, then keeps watching for `lateScanMs` (default 2 s; it was 8 s in 1.3.1–1.3.2) and fills any fields that appear, in case the form body rendered after the header. On a slow network set `lateScanMs` to 8000; set 0 to switch this off.
+- Fills every other visible field, in up to 3 passes so fields that appear after an answer are filled too. When the page goes quiet it scans once more, then can keep watching for `lateScanMs` (default **0 = off** since 1.4.1; it was 2 s in 1.3.3–1.4.0 and 8 s in 1.3.1–1.3.2) and fills any fields that appear, in case the form body rendered after the header. On a slow network set `lateScanMs` to 8000; set 0 to switch this off.
 - At the end, after one quiet period, re-checks every field it filled and re-fills any value the app dropped while re-drawing the form after a save. The report lists these under "Re-filled". A value that is still empty after the re-fill is reported under Failed. A field that can't be found at that moment (form mid re-draw) is waited for up to 1.5 s before it is judged. **Known issue:** Date Of Appointment (Internal Secondment, External Transfer) is sometimes empty after the run while the report says 0 failed (BACKLOG #11). After filling those types, check that field or click Fill again.
 - Forms without a Practical Experience table skip the extra waiting that table needs (1.3.3).
 - **List fields** (bidders, suppliers, savings summary, renewal/variation history…): clicks Add, fills the popup, and clicks Save, until the list has `listRows` rows (default 2). One row is accepted when a second can't be added. If Save stays disabled, it reports the invalid popup fields and cancels.
@@ -42,7 +42,7 @@ The app saves your changes in batches: it waits until 100 ms pass with no new ch
 - Measured on Contract Renewal (chub-dev, 2026-12-05): **49.6 s with 27 saves** (fast fill off) vs **24.3 s with 11 saves** (fast fill on).
 - Everything else is unchanged: the waits for a quiet page between passes, Practical Experience, list popups, the final re-check and the Type-change stop.
 - To go back to the old timing, set `"fastFill": false` in Settings. `delayMs` only applies then.
-- What still takes time, from the timing log: list fields (each row opens a popup and waits for its save, about 2–3 s per row) and the fixed 2 s late-form watch (`lateScanMs`).
+- What still takes time, from the timing log: list fields (each row opens a popup and waits for its save, about 2–3 s per row) and, up to 1.4.0, the fixed 2 s late-form watch (`lateScanMs`, off by default since 1.4.1).
 
 ## Timing log (new in 1.3.5)
 Every run records where its time went. It changes nothing about how fields are filled.
@@ -51,7 +51,7 @@ Every run records where its time went. It changes nothing about how fields are f
 
 It lists the total time, each phase, the time spent waiting for the app to finish saving, the fixed pauses, every field (start, duration, type, status) and the app requests made during the run (time, duration, status, path). It holds **no field values**: field labels and ids, the submission type, and request paths with ids and query strings removed. A request still running when the fill ends is not listed. Keep the tab visible while filling: a background tab is slowed down by the browser, and the log says if that happened.
 
-The timing log ran in the page during the v1.4.0 tests (below). The popup's **Copy timing log** button has not been tried in the installed extension yet.
+The timing log ran in the page during the v1.4.0 tests, and **Copy timing log** worked in Pedja's installed extension (2026-12-05).
 
 ## Default values
 | Field kind | Value |
@@ -85,7 +85,7 @@ The timing log ran in the page during the v1.4.0 tests (below). The popup's **Co
   - Dropdown: the option text to pick, also used as the search term for API-backed and user-search fields.
   - Date: `today`, `first`, `dd/mm/yyyy`, `+N` / `-N` (days from today), or `+N*n` (N × the occurrence number of that label). Checkbox: `true`/`false`. Radio: the option text. `"skip"` leaves the field untouched.
   - **A list gives one value per occurrence of the label** (1st, 2nd, …; the last value repeats), for every field kind except rich text, where a list is one paragraph per item. Example: `"From": ["-520", "-270"]`, or `"Remarks": ["First", "skip"]` to fill only the 1st Remarks. Up to 1.3.0 this worked for dates only. Fields inside list popups and RFP Chronology rows always get the 1st value.
-- `listRows`: rows to add to list fields. `practicalRows`: rows to add to the Practical Experience table (falls back to `listRows`). `lateScanMs` (new in 1.3.3, default 2000): how long to keep watching for late-rendering fields after the first scans. `overwrite`: refill fields that already have a value. `onlyRequired`: fill only ★ fields. `pick`: `first` or `random`. `delayMs`: pause between fields.
+- `listRows`: rows to add to list fields. `practicalRows`: rows to add to the Practical Experience table (falls back to `listRows`). `lateScanMs` (new in 1.3.3; default 0 = off since 1.4.1, was 2000; a saved 2000 is switched to 0 on upgrade, any other value you set is kept): how long to keep watching for late-rendering fields after the first scans. `overwrite`: refill fields that already have a value. `onlyRequired`: fill only ★ fields. `pick`: `first` or `random`. `delayMs`: pause between fields.
 - `typeLabel`, `subtypeLabel`, `skipLabels`: labels as shown in the UI. Change these when testing in Arabic.
 
 Settings are shared between normal and private windows. They are not synced between browsers: copy and paste the JSON to move them.
@@ -98,6 +98,14 @@ Attachments, the New Hire photo, and other file uploads.
 - Disabled or calculated fields (Shortfall, Duration, % To Original, Total Duration, …) are skipped; their values come from the fields they depend on.
 - Changing the Type on a draft that already has data wipes the data at a moment the page doesn't show. Fill right after selecting the Type on a new submission, not after switching Type on a filled one.
 - The badge sits over the top-right of the page header (search / help icons) while it is shown.
+
+## Test results v1.4.1 (2026-12-05)
+v1.4.1 only changes the default of `lateScanMs` from 2000 to 0 (and switches a saved 2000 to 0). **Not run on chub-dev**: checked with `node --check` and a Node test of the settings upgrade only. Expected effect: about 2 s less on every run [inferred from the v1.4.0 logs, where this phase took 2.0 s and found nothing].
+
+## Test results v1.4.0 in the installed extension (Pedja, chub-dev, 2026-12-05)
+From Pedja's timing logs (Copy timing log), fast fill on, `lateScanMs` 2000:
+- **New Hire Requests:** 16.6 s, 3 app saves, 32 filled, 9 skipped, 0 failed. Reopened by Pedja: **2 Practical Experience rows, Total Years Of Experience 1y 3m.** Pass. (v1.3.3 in the page: about 51 s.)
+- **Contract Administrator Change:** 13.5 s, 5 app saves, 24 filled, 0 failed (not reopened).
 
 ## Test results v1.4.0 (chub-dev, 2026-12-05, PC only)
 Signed in as a PC secretary (Business Unit "PC Committee", picked by the test on each fresh draft as a user would). `filler.js` v1.4.0 run in the page (not the installed extension), byte-identical to the local file (SHA-256). Each type: fresh draft, Business Unit, Type, fill with fast fill on, then each draft opened again in a separate tab (loaded from the server) and every field checked. HR types were not run on 1.4.0 (that account has only the PC business units).
@@ -116,7 +124,7 @@ Signed in as a PC secretary (Business Unit "PC Committee", picked by the test on
 
 Tally: 9 types, 9 pass. Total run time 151.1 s (from Fill to the end of the run, without the 3 s wait the earlier tables include). Lists with 1 row are acceptable (agreed: 2 wanted, 1 acceptable); the reopen check does not compare values one by one, it checks that no fillable field is empty.
 - **Fast fill off vs on**, Contract Renewal: 100638 (off) 49.6 s, 27 saves totalling 38.0 s; 100639 (on) 24.3 s, 11 saves totalling 8.3 s. One pair only.
-- Not tested on 1.4.0: the 10 HR types (incl. New Hire with Practical Experience), the installed extension, Brave.
+- Not tested on 1.4.0 here: the 10 HR types, the installed extension, Brave. (Pedja ran New Hire and Contract Administrator Change in the installed extension, see above.)
 - 100632–100637 are empty drafts left by my test script before the Business Unit step was added.
 
 ## Test results v1.3.4 (chub-dev, 2026-11-24, partial)

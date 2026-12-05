@@ -1,8 +1,8 @@
-// CHub Form Filler v1.4.0 — runs in the page's MAIN world (needs window.tinymce).
+// CHub Form Filler v1.4.1 — runs in the page's MAIN world (needs window.tinymce).
 // Built against spa/libs/components/src/lib/fields (formly + ng-select + PrimeNG + TinyMCE).
 // Flow: user creates a submission and selects Type → extension fills the rest.
 (() => {
-  const VERSION = '1.4.0';
+  const VERSION = '1.4.1';
   if (window.__chubFiller && window.__chubFiller.version === VERSION) return;
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -103,7 +103,7 @@
       '=== CHub Form Filler timing log v' + VERSION + ' ===',
       row('type: ' + r.type, 'started ' + log.started, 'total ' + total + ' ms', 'tab hidden at some point: ' + (log.hidden ? 'yes' : 'no')),
       row('filled ' + r.filled.length, 'skipped ' + r.skipped.length, 'failed ' + r.failed.length, 're-filled ' + (r.refilled || []).length, r.stopped ? 'STOPPED: ' + r.stopped : 'completed'),
-      row('fastFill ' + fast(), 'delayMs ' + (fast() ? '0 (fast fill)' : s.delayMs ?? 150), 'lateScanMs ' + (s.lateScanMs ?? 2000), 'listRows ' + (s.listRows ?? 2), 'practicalRows ' + (s.practicalRows ?? 2), 'overwrite ' + !!s.overwrite),
+      row('fastFill ' + fast(), 'delayMs ' + (fast() ? '0 (fast fill)' : s.delayMs ?? 150), 'lateScanMs ' + (s.lateScanMs ?? 0), 'listRows ' + (s.listRows ?? 2), 'practicalRows ' + (s.practicalRows ?? 2), 'overwrite ' + !!s.overwrite),
       '', '-- PHASES: name | start ms | duration ms | of which waiting for a quiet page',
       ...log.phases.map(([n, at], i) => row(n, at, (log.phases[i + 1]?.[1] ?? total) - at, Math.round(log.waits.byPhase[n] || 0))),
       '', '-- WAITS for a quiet page: count ' + log.waits.n + ', total ' + Math.round(log.waits.ms) + ' ms, app loader visible ' +
@@ -781,13 +781,14 @@
     await passes();
     if (!quiet) {
       // The form body can render after the header (slow template load): scan again once the page is quiet,
-      // then keep watching for lateScanMs (default 2 s) for fields that render even later.
+      // then keep watching for lateScanMs for fields that render even later (default 0 = off since 1.4.1: in testing it
+      // never found a field, and it cost 2 s on every run).
       if (root === document) {
         mark('late rescan');
         await waitIdle(800, 15000);
         await passes();
         mark('late watch (lateScanMs)');
-        await pollLate(s.lateScanMs ?? 2000);
+        await pollLate(s.lateScanMs ?? 0);
       }
       if (inlineTables(root).length) mark('practical experience');
       // Inline rows (Practical Experience) are added only after the form has been quiet for a while: a save response
