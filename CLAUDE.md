@@ -1,6 +1,6 @@
 # CHub Form Filler — instructions for Claude Code
 
-Browser extension (Manifest V3, Edge/Brave) that fills CommitteeHUB submission forms with test data for manual QA. Owner: Pedja (QA Lead). Current version: **1.3.5**. Read `README.md` for user-facing behavior and `BACKLOG.md` for open work.
+Browser extension (Manifest V3, Edge/Brave) that fills CommitteeHUB submission forms with test data for manual QA. Owner: Pedja (QA Lead). Current version: **1.4.0**. Read `README.md` for user-facing behavior and `BACKLOG.md` for open work.
 
 ## Files
 - `manifest.json`: MV3 manifest; `version` must match the version string in `filler.js` and `popup.js`.
@@ -33,6 +33,9 @@ Browser extension (Manifest V3, Edge/Brave) that fills CommitteeHUB submission f
 - TinyMCE: use `ed.dispatch`, not `fire`. Typed PrimeNG dates commit on blur; send a keydown first so the field knows it's being typed.
 - Practical Experience: `lib-practical-experience-table-form`, add button `button.btn--border` ("Add an Experience Entry"), rows are `.formly-group-table` direct children. Rows must be added only after the form has been quiet, or a late save drops them.
 - Switching Type on a draft that already has data wipes it at a moment the page doesn't show (stale values stay visible). Test each type on a **fresh** submission, never by switching Type on a filled draft.
+- Saves [source: app code]: the app collects field changes until 100 ms pass with no change, sends them as one POST `save-form-data` (only the changed keys), and runs saves one at a time; each response replaces the form's values with the server copy. A 150 ms pause per field therefore meant one save per field; fast fill (1.4.0) relies on the batching.
+- PC secretary account: on a fresh draft the Business Unit must be picked first ("PC Committee"), Type stays disabled until then. The HR secretary account has it preset.
+- App source (read only): `Projects/SourceCode/CommitteeHub` (api = .NET, spa = Angular/Nx).
 - Field catalogs live in the app repo: `json/config-backup.json` (HR), `json/updated-pcms-config.json` (PC).
 
 ## Environments

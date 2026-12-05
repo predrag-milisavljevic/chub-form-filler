@@ -1,4 +1,4 @@
-# CHub Form Filler (QA) — v1.3.5
+# CHub Form Filler (QA) — v1.4.0
 
 Fills CommitteeHub submission forms with test data for manual testing. Works in Edge and Brave, in normal and private windows.
 
@@ -37,6 +37,13 @@ The extension:
 - **File uploads** (attachments, New Hire photo) are skipped and shown as "file upload (not supported)" under Skipped.
 - Never clicks Route and never uploads files.
 
+## Fast fill (new in 1.4.0, on by default)
+The app saves your changes in batches: it waits until 100 ms pass with no new change, sends everything changed so far in one save, and runs one save at a time [source: app code, `form.service.ts`, `auto-save-queue.ts`]. Up to 1.3.5 the filler paused 150 ms after every field, so every field became its own save and the saves queued up one after another. Fast fill fills fields back to back (no pause, shorter waits inside a field), so the app sends a few larger saves.
+- Measured on Contract Renewal (chub-dev, 2026-12-05): **49.6 s with 27 saves** (fast fill off) vs **24.3 s with 11 saves** (fast fill on).
+- Everything else is unchanged: the waits for a quiet page between passes, Practical Experience, list popups, the final re-check and the Type-change stop.
+- To go back to the old timing, set `"fastFill": false` in Settings. `delayMs` only applies then.
+- What still takes time, from the timing log: list fields (each row opens a popup and waits for its save, about 2–3 s per row) and the fixed 2 s late-form watch (`lateScanMs`).
+
 ## Timing log (new in 1.3.5)
 Every run records where its time went. It changes nothing about how fields are filled.
 1. Fill one or more submissions **without reloading the page** in between (moving around inside CHub is fine). The last 10 runs are kept.
@@ -44,7 +51,7 @@ Every run records where its time went. It changes nothing about how fields are f
 
 It lists the total time, each phase, the time spent waiting for the app to finish saving, the fixed pauses, every field (start, duration, type, status) and the app requests made during the run (time, duration, status, path). It holds **no field values**: field labels and ids, the submission type, and request paths with ids and query strings removed. A request still running when the fill ends is not listed. Keep the tab visible while filling: a background tab is slowed down by the browser, and the log says if that happened.
 
-**v1.3.5 has not been run on chub-dev or in the installed extension yet** (the sign-in had expired). The logging functions were checked in Node with stand-ins only.
+The timing log ran in the page during the v1.4.0 tests (below). The popup's **Copy timing log** button has not been tried in the installed extension yet.
 
 ## Default values
 | Field kind | Value |
@@ -91,6 +98,26 @@ Attachments, the New Hire photo, and other file uploads.
 - Disabled or calculated fields (Shortfall, Duration, % To Original, Total Duration, …) are skipped; their values come from the fields they depend on.
 - Changing the Type on a draft that already has data wipes the data at a moment the page doesn't show. Fill right after selecting the Type on a new submission, not after switching Type on a filled one.
 - The badge sits over the top-right of the page header (search / help icons) while it is shown.
+
+## Test results v1.4.0 (chub-dev, 2026-12-05, PC only)
+Signed in as a PC secretary (Business Unit "PC Committee", picked by the test on each fresh draft as a user would). `filler.js` v1.4.0 run in the page (not the installed extension), byte-identical to the local file (SHA-256). Each type: fresh draft, Business Unit, Type, fill with fast fill on, then each draft opened again in a separate tab (loaded from the server) and every field checked. HR types were not run on 1.4.0 (that account has only the PC business units).
+
+| # | Type | Draft | Run (s) | Saves | Filled | Failed | Fillable empty after reopen | Lists after reopen (rows) | Result |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | Award Recommendation | 100640 | 27.7 | 10 | 32 | 0 | 0 of 30 | Bidder Selection Criteria 1, Bidder List 1, Savings Summary 2 | pass |
+| 2 | Contract Renewal | 100639 | 24.3 | 11 | 24 | 0 | 0 of 24 | Supplier List 1, Variation History 2, Renewal History 2 | pass |
+| 3 | Contract Termination | 100641 | 13.8 | 5 | 22 | 0 | 0 of 28 | Supplier List 1 | pass |
+| 4 | Contract Extension | 100642 | 18.8 | 8 | 24 | 0 | 0 of 29 | Supplier List 2 | pass |
+| 5 | Sourcing Strategy | 100643 | 16.7 | 7 | 19 | 0 | 0 of 20 | Bidder Selection Criteria 1, Bidder List 2 | pass |
+| 6 | Tender Cancellation | 100644 | 13.6 | 5 | 14 | 0 | 0 of 16 | Bidder List 1 | pass |
+| 7 | Contract Variation | 100645 | 13.4 | 6 | 24 | 0 | 0 of 29 | Supplier List 2 | pass |
+| 8 | Contract Administrator Change | 100646 | 15.2 | 8 | 24 | 0 | 0 of 29 | Supplier List 2 | pass |
+| 9 | Other | 100647 | 7.6 | 2 | 5 | 0 | 0 of 8 | – | pass |
+
+Tally: 9 types, 9 pass. Total run time 151.1 s (from Fill to the end of the run, without the 3 s wait the earlier tables include). Lists with 1 row are acceptable (agreed: 2 wanted, 1 acceptable); the reopen check does not compare values one by one, it checks that no fillable field is empty.
+- **Fast fill off vs on**, Contract Renewal: 100638 (off) 49.6 s, 27 saves totalling 38.0 s; 100639 (on) 24.3 s, 11 saves totalling 8.3 s. One pair only.
+- Not tested on 1.4.0: the 10 HR types (incl. New Hire with Practical Experience), the installed extension, Brave.
+- 100632–100637 are empty drafts left by my test script before the Business Unit step was added.
 
 ## Test results v1.3.4 (chub-dev, 2026-11-24, partial)
 v1.3.4 types today's date into date fields instead of clicking the calendar's "today" cell (to fix BACKLOG #11). Run in the page (not the installed extension), byte-identical to the local file (SHA-256). Only External Transfer and Internal Secondment were run, each on a fresh draft, and checked in the open form 4 s after the run (all fillable fields), **without reopening**:

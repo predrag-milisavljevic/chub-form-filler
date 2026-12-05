@@ -6,7 +6,7 @@ const LOREM = [
 ];
 
 const DEFAULT_CFG = {
-  version: '1.3.5',
+  version: '1.4.0',
   settings: {
     typeLabel: 'Type',
     subtypeLabel: 'Subtype',
@@ -20,6 +20,7 @@ const DEFAULT_CFG = {
     listRows: 2,
     practicalRows: 2,
     lateScanMs: 2000,
+    fastFill: true,
     textTemplate: 'QA {label} {stamp}',
     textareaTemplate: 'QA test text for {label} ({type}) {stamp}',
     rteTemplate: LOREM,

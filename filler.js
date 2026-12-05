@@ -1,17 +1,21 @@
-// CHub Form Filler v1.3.5 — runs in the page's MAIN world (needs window.tinymce).
+// CHub Form Filler v1.4.0 — runs in the page's MAIN world (needs window.tinymce).
 // Built against spa/libs/components/src/lib/fields (formly + ng-select + PrimeNG + TinyMCE).
 // Flow: user creates a submission and selects Type → extension fills the rest.
 (() => {
-  const VERSION = '1.3.5';
+  const VERSION = '1.4.0';
   if (window.__chubFiller && window.__chubFiller.version === VERSION) return;
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Fast fill (1.4.0, default): no pause between fields and short waits inside a field, so the app's own batching
+  // (it sends all changes made within 100 ms of each other as one save, and saves one at a time) gets a few large
+  // saves instead of one save per field. "fastFill": false in the settings restores the 1.3.x timing.
+  const fast = () => ctx?.settings?.fastFill !== false;
   const norm = (s) =>
     (s || '').replace(/★/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
   const visible = (el) =>
     !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 
-  async function waitFor(fn, timeout = 4000, step = 100) {
+  async function waitFor(fn, timeout = 4000, step = fast() ? 25 : 100) {
     const t0 = Date.now();
     while (Date.now() - t0 < timeout) {
       const v = fn();
@@ -86,7 +90,8 @@
   const phase = (name) => ctx.log.phases.push([name, since()]);
   async function pause() {
     const t = performance.now();
-    await sleep(ctx.settings.delayMs ?? 150);
+    const ms = fast() ? 0 : ctx.settings.delayMs ?? 150; // delayMs applies only with "fastFill": false
+    if (ms) await sleep(ms);
     ctx.log.pauses.n++;
     ctx.log.pauses.ms += performance.now() - t; // measured, so a throttled background tab shows up
   }
@@ -98,12 +103,16 @@
       '=== CHub Form Filler timing log v' + VERSION + ' ===',
       row('type: ' + r.type, 'started ' + log.started, 'total ' + total + ' ms', 'tab hidden at some point: ' + (log.hidden ? 'yes' : 'no')),
       row('filled ' + r.filled.length, 'skipped ' + r.skipped.length, 'failed ' + r.failed.length, 're-filled ' + (r.refilled || []).length, r.stopped ? 'STOPPED: ' + r.stopped : 'completed'),
-      row('delayMs ' + (s.delayMs ?? 150), 'lateScanMs ' + (s.lateScanMs ?? 2000), 'listRows ' + (s.listRows ?? 2), 'practicalRows ' + (s.practicalRows ?? 2), 'overwrite ' + !!s.overwrite),
+      row('fastFill ' + fast(), 'delayMs ' + (fast() ? '0 (fast fill)' : s.delayMs ?? 150), 'lateScanMs ' + (s.lateScanMs ?? 2000), 'listRows ' + (s.listRows ?? 2), 'practicalRows ' + (s.practicalRows ?? 2), 'overwrite ' + !!s.overwrite),
       '', '-- PHASES: name | start ms | duration ms | of which waiting for a quiet page',
       ...log.phases.map(([n, at], i) => row(n, at, (log.phases[i + 1]?.[1] ?? total) - at, Math.round(log.waits.byPhase[n] || 0))),
       '', '-- WAITS for a quiet page: count ' + log.waits.n + ', total ' + Math.round(log.waits.ms) + ' ms, app loader visible ' +
         log.waits.appBusyMs + ' ms, timed out ' + log.waits.timedOut,
       '-- PAUSES after fields (delayMs): count ' + log.pauses.n + ', total ' + Math.round(log.pauses.ms) + ' ms',
+      (() => {
+        const saves = log.requests.filter((q) => /save-form-data/.test(q.path));
+        return '-- APP SAVES (save-form-data): count ' + saves.length + ', total ' + saves.reduce((a, q) => a + q.ms, 0) + ' ms, longest ' + Math.max(0, ...saves.map((q) => q.ms)) + ' ms';
+      })(),
       '', '-- FIELDS in run order: start ms | duration ms | phase | kind | required | status | label | field id',
       ...log.fields.map((f) => row(f.at, f.ms, f.phase, '  '.repeat(f.depth) + f.kind, f.required ? 'req' : '-', f.status + (f.note ? ' (' + f.note + ')' : ''), f.label, f.id || '-')),
       '', '-- APP REQUESTS finished during the run: start ms | duration ms | HTTP status | path',
@@ -357,7 +366,7 @@
       opt = ctx.settings.pick === 'random' ? opts[Math.floor(Math.random() * opts.length)] : opts[0];
     }
     opt.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await sleep(100);
+    await sleep(fast() ? 30 : 100);
     if (ngs.classList.contains('ng-select-opened')) closeNg(ngs);
     return true;
   }
@@ -390,10 +399,10 @@
       input.dispatchEvent(new KeyboardEvent('keydown', { key: '0', bubbles: true })); // sets typing=true
       nativeSet(input, String(value));
       fire(input, 'input');
-      await sleep(150);
+      await sleep(fast() ? 40 : 150);
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       blur(input);
-      await sleep(150);
+      await sleep(fast() ? 40 : 150);
       return input.value ? true : document.contains(input) ? 'typed date not accepted' : 're-drawn';
     }
 
