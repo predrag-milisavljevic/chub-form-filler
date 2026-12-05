@@ -1,8 +1,9 @@
-// CHub Form Filler v1.3.4 — runs in the page's MAIN world (needs window.tinymce).
+// CHub Form Filler v1.3.5 — runs in the page's MAIN world (needs window.tinymce).
 // Built against spa/libs/components/src/lib/fields (formly + ng-select + PrimeNG + TinyMCE).
 // Flow: user creates a submission and selects Type → extension fills the rest.
 (() => {
-  if (window.__chubFiller && window.__chubFiller.version === '1.3.4') return;
+  const VERSION = '1.3.5';
+  if (window.__chubFiller && window.__chubFiller.version === VERSION) return;
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const norm = (s) =>
@@ -26,16 +27,25 @@
     const obs = new MutationObserver(() => (last = Date.now()));
     obs.observe(document.body, { subtree: true, childList: true });
     const t0 = Date.now();
+    let busyMs = 0, timedOut = false;
     try {
       while (Date.now() - t0 < timeout) {
         checkStop(); // every long wait is also a point where a Type change / click on the banner stops the run
         const busy = !!document.querySelector('lib-loader .loader');
         if (!busy && Date.now() - last >= quietMs) return true;
+        if (busy) busyMs += 100;
         await sleep(100);
       }
+      timedOut = true;
       return false;
     } finally {
       obs.disconnect();
+      if (ctx?.log) {
+        const w = ctx.log.waits, ms = Date.now() - t0;
+        w.n++; w.ms += ms; w.appBusyMs += busyMs; w.timedOut += timedOut ? 1 : 0;
+        w.byPhase[phaseName()] = (w.byPhase[phaseName()] || 0) + ms;
+        ctx.log.hidden ||= document.hidden;
+      }
     }
   }
 
@@ -49,6 +59,72 @@
     el.dispatchEvent(new FocusEvent('blur'));
     el.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
   };
+
+  // ---------- timing log (measures only; never changes what is filled) ----------
+  // No field values go into it: labels, field ids, kinds, times, and the app's request paths with ids removed.
+  function startLog() {
+    const log = {
+      t0: performance.now(), started: new Date().toISOString(), phases: [['setup', 0]], fields: [], requests: [], depth: 0,
+      waits: { n: 0, ms: 0, appBusyMs: 0, timedOut: 0, byPhase: {} }, pauses: { n: 0, ms: 0 }, hidden: document.hidden,
+    };
+    try {
+      log.obs = new PerformanceObserver((list) => addRequests(log, list.getEntries()));
+      log.obs.observe({ type: 'resource' });
+    } catch (_) {}
+    return log;
+  }
+  function addRequests(log, entries) {
+    for (const e of entries) {
+      if (!/^(xmlhttprequest|fetch)$/.test(e.initiatorType) || e.startTime < log.t0) continue;
+      const path = new URL(e.name, location.href).pathname // the query string is dropped (it can hold search text)
+        .replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, '{id}').replace(/\/\d+(?=\/|$)/g, '/{n}');
+      log.requests.push({ at: Math.round(e.startTime - log.t0), ms: Math.round(e.duration), status: e.responseStatus || '?', path });
+    }
+  }
+  const since = () => Math.round(performance.now() - ctx.log.t0);
+  const phaseName = () => ctx.log.phases[ctx.log.phases.length - 1][0];
+  const phase = (name) => ctx.log.phases.push([name, since()]);
+  async function pause() {
+    const t = performance.now();
+    await sleep(ctx.settings.delayMs ?? 150);
+    ctx.log.pauses.n++;
+    ctx.log.pauses.ms += performance.now() - t; // measured, so a throttled background tab shows up
+  }
+  function formatLog(log, r) {
+    const total = Math.round(performance.now() - log.t0);
+    const s = ctx.settings;
+    const row = (...c) => c.join(' | ');
+    const out = [
+      '=== CHub Form Filler timing log v' + VERSION + ' ===',
+      row('type: ' + r.type, 'started ' + log.started, 'total ' + total + ' ms', 'tab hidden at some point: ' + (log.hidden ? 'yes' : 'no')),
+      row('filled ' + r.filled.length, 'skipped ' + r.skipped.length, 'failed ' + r.failed.length, 're-filled ' + (r.refilled || []).length, r.stopped ? 'STOPPED: ' + r.stopped : 'completed'),
+      row('delayMs ' + (s.delayMs ?? 150), 'lateScanMs ' + (s.lateScanMs ?? 2000), 'listRows ' + (s.listRows ?? 2), 'practicalRows ' + (s.practicalRows ?? 2), 'overwrite ' + !!s.overwrite),
+      '', '-- PHASES: name | start ms | duration ms | of which waiting for a quiet page',
+      ...log.phases.map(([n, at], i) => row(n, at, (log.phases[i + 1]?.[1] ?? total) - at, Math.round(log.waits.byPhase[n] || 0))),
+      '', '-- WAITS for a quiet page: count ' + log.waits.n + ', total ' + Math.round(log.waits.ms) + ' ms, app loader visible ' +
+        log.waits.appBusyMs + ' ms, timed out ' + log.waits.timedOut,
+      '-- PAUSES after fields (delayMs): count ' + log.pauses.n + ', total ' + Math.round(log.pauses.ms) + ' ms',
+      '', '-- FIELDS in run order: start ms | duration ms | phase | kind | required | status | label | field id',
+      ...log.fields.map((f) => row(f.at, f.ms, f.phase, '  '.repeat(f.depth) + f.kind, f.required ? 'req' : '-', f.status + (f.note ? ' (' + f.note + ')' : ''), f.label, f.id || '-')),
+      '', '-- APP REQUESTS finished during the run: start ms | duration ms | HTTP status | path',
+      ...log.requests.sort((a, b) => a.at - b.at).map((q) => row(q.at, q.ms, q.status, q.path)),
+      '=== end of log ===',
+    ];
+    return out.join('\n');
+  }
+  // Adds the log to the report and keeps the last 10 on the page, for the popup's "Copy timing log".
+  function finishLog(r) {
+    try {
+      const log = ctx?.log;
+      if (!log || !r || r.error) return;
+      addRequests(log, log.obs?.takeRecords() || []);
+      r.timing = formatLog(log, r);
+      window.__chubTimingLogs = (window.__chubTimingLogs || []).concat(r.timing).slice(-10);
+      console.info(r.timing);
+    } catch (e) {
+      console.warn('[CHub Form Filler] timing log failed', e);
+    }
+  }
 
   // ---------- stop conditions & on-page status banner ----------
   class StopRun extends Error {}
@@ -534,7 +610,32 @@
     return undefined;
   }
 
+  // times every field; the filling itself is in fillOne()
   async function fillField(w, label) {
+    const log = ctx.log;
+    const entry = { label, at: since(), phase: phaseName(), depth: log.depth, kind: '?', id: '' };
+    try {
+      entry.kind = detect(w).kind;
+      entry.required = isRequired(w);
+      entry.id = w.querySelector('[id^="formly_"]')?.id || '';
+    } catch (_) {}
+    log.fields.push(entry);
+    log.depth++;
+    try {
+      const result = await fillOne(w, label);
+      entry.status = result[0];
+      if (result[0] !== 'filled') entry.note = String(result[1] || '').replace(/".*?"/g, '"…"');
+      return result;
+    } catch (e) {
+      entry.status = 'error';
+      throw e;
+    } finally {
+      log.depth--;
+      entry.ms = since() - entry.at;
+    }
+  }
+
+  async function fillOne(w, label) {
     checkStop();
     const s = ctx.settings;
     if ((s.skipLabels || []).some((x) => norm(x) === norm(label))) return ['skipped', 'in skipLabels'];
@@ -586,7 +687,7 @@
           const [st, info] = await fillField(c, labelOf(c) || label);
           if (st === 'filled') filled++;
           else if (st === 'failed' || st === 'unsupported') bad.push(`#${i + 1} ${info}`);
-          await sleep(s.delayMs ?? 150);
+          await pause();
         }
         if (bad.length) return ['failed', `container: ${filled}/${kids.length} filled; ${bad.join('; ')}`];
         return [filled ? 'filled' : 'skipped', `container: ${filled}/${kids.length} filled`];
@@ -642,7 +743,7 @@
             if (e instanceof StopRun) throw e;
             report.failed.push(`${tag(label)} (${e.message})`);
           }
-          await sleep(s.delayMs ?? 150);
+          await pause();
         }
         if (root === document) await waitIdle(600);
         else await sleep(300);
@@ -666,11 +767,20 @@
         } else await sleep(250);
       }
     };
+    const mark = (name) => { if (!quiet) phase(name); }; // list popups (quiet) count inside the field that opened them
+    mark('fill passes');
     await passes();
     if (!quiet) {
       // The form body can render after the header (slow template load): scan again once the page is quiet,
       // then keep watching for lateScanMs (default 2 s) for fields that render even later.
-      if (root === document) { await waitIdle(800, 15000); await passes(); await pollLate(s.lateScanMs ?? 2000); }
+      if (root === document) {
+        mark('late rescan');
+        await waitIdle(800, 15000);
+        await passes();
+        mark('late watch (lateScanMs)');
+        await pollLate(s.lateScanMs ?? 2000);
+      }
+      if (inlineTables(root).length) mark('practical experience');
       // Inline rows (Practical Experience) are added only after the form has been quiet for a while: a save response
       // arriving shortly after a fill re-draws the form and drops a row added in the meantime. After another quiet
       // period the loop checks that the row survived, and adds + refills it if not (max 3 attempts).
@@ -734,11 +844,13 @@
     let r = null;
     try {
       r = await runOnce(cfg);
+      finishLog(r);
       return r;
     } catch (e) {
       r = { error: `error: ${e?.message || e}` };
       throw e;
     } finally {
+      ctx?.log?.obs?.disconnect();
       window.__chubFillerBusy = null;
       showResult(r);
     }
@@ -766,7 +878,7 @@
     const settings = cfg.settings || {};
     ctx = {
       cfg, settings, type: null, overwrite: !!settings.overwrite, subId: submissionId(),
-      stamp: new Date().toISOString().slice(5, 16).replace('T', ' '),
+      stamp: new Date().toISOString().slice(5, 16).replace('T', ' '), log: startLog(),
     };
 
     // Scope: an already-open popup with a form (e.g. a create popup), otherwise the page.
@@ -786,6 +898,7 @@
     const pre = { filled: [], skipped: [], failed: [], unsupported: [] };
     ctx.pre = pre;
 
+    phase('subtype');
     // 2) Subtype — structural: may show a confirmation popup and reset form data.
     const sw = findByLabel(root, settings.subtypeLabel);
     if (sw) ctx.structural.push(sw);
@@ -811,6 +924,7 @@
     // Values the app reverted (a save rejected by the server, or a save response re-drawing the form) show up empty
     // again after the run looked finished. After one quiet period, find filled fields that are empty now and
     // re-fill them; a field that is still empty after the re-fill is reported as failed.
+    phase('final re-check');
     const checks = () => {
       const m = new Map(); // re-fills add the same field to ctx.verify again
       for (const v of ctx.verify) { const ks = `${norm(v.key.label)}#${v.key.idx}`; if (!m.has(ks)) m.set(ks, v); }
@@ -863,5 +977,5 @@
     return report;
   }
 
-  window.__chubFiller = { run, version: '1.3.4' };
+  window.__chubFiller = { run, version: VERSION };
 })();

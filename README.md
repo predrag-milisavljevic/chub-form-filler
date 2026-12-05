@@ -1,4 +1,4 @@
-# CHub Form Filler (QA) — v1.3.4
+# CHub Form Filler (QA) — v1.3.5
 
 Fills CommitteeHub submission forms with test data for manual testing. Works in Edge and Brave, in normal and private windows.
 
@@ -36,6 +36,15 @@ The extension:
 - **RFP Chronology**: fills each row's date and remarks.
 - **File uploads** (attachments, New Hire photo) are skipped and shown as "file upload (not supported)" under Skipped.
 - Never clicks Route and never uploads files.
+
+## Timing log (new in 1.3.5)
+Every run records where its time went. It changes nothing about how fields are filled.
+1. Fill one or more submissions **without reloading the page** in between (moving around inside CHub is fine). The last 10 runs are kept.
+2. Open the popup and click **Copy timing log**. The text is also shown in the popup and printed in the page console.
+
+It lists the total time, each phase, the time spent waiting for the app to finish saving, the fixed pauses, every field (start, duration, type, status) and the app requests made during the run (time, duration, status, path). It holds **no field values**: field labels and ids, the submission type, and request paths with ids and query strings removed. A request still running when the fill ends is not listed. Keep the tab visible while filling: a background tab is slowed down by the browser, and the log says if that happened.
+
+**v1.3.5 has not been run on chub-dev or in the installed extension yet** (the sign-in had expired). The logging functions were checked in Node with stand-ins only.
 
 ## Default values
 | Field kind | Value |

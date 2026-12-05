@@ -15,6 +15,9 @@ From the static code review of v1.3.0 (2026-11-21). Items marked [inferred] are 
 13. **The run kept going ~10 s after the form looked filled.** Trimmed: late-form watch 8 s → `lateScanMs` (default 2 s), no Practical Experience wait on forms without that table, one re-check instead of three quiet periods, shorter quiet periods. Run time: 384 s → 254 s over the 10 HR types (about a third), see the README. The remaining tail is 4.5–6 s (8 s on New Hire, where the 2.5 s quiet periods around the Practical Experience rows stay on purpose).
 14. **No sign of when a run is finished.** A status badge in the page corner: blue while running (click to stop), green when done, red when something failed, amber when stopped.
 
+## Speed (started in v1.3.5)
+15. **Make the filler much faster; open to a redesign from scratch** (Pedja). v1.3.5 only adds the timing log. Next: Pedja sends logs from real runs, then rethink the approach before tuning the current code. Candidate to evaluate [inferred, not verified]: the app saves each field with its own POST `save-form-data` that returns the whole form [source: XHR trace]; if one request can carry many fields, the filler could save in bulk through the app's own API and then reload, instead of typing field by field. Check the app code first (request shape, validation, per-type fields, lists, Practical Experience, rich text).
+
 ## Minor
 7. Report counts can be inflated: when a Practical Experience row is re-added, the row's fields are reported again (the per-attempt "Inline table" line was replaced in 1.3.1 by one final "Practical Experience (N row(s) after final check)" line). README "Filled" numbers count fill actions, not unique fields.
 8. `{nN}` only supports 1–9 digits (`{n10}` stays literal). README says "any digit count works": fix the wording or the regex.

@@ -6,7 +6,7 @@ const LOREM = [
 ];
 
 const DEFAULT_CFG = {
-  version: '1.3.4',
+  version: '1.3.5',
   settings: {
     typeLabel: 'Type',
     subtypeLabel: 'Subtype',
@@ -153,6 +153,23 @@ async function init() {
   if (notice) show(notice);
   $('cfg').value = JSON.stringify(cfg, null, 2);
   $('fill').onclick = fill;
+  // Timing logs live on the page (last 10 runs, cleared by a page reload). They hold no field values.
+  $('copy').onclick = async () => {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const [res] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        world: 'MAIN',
+        func: () => (window.__chubTimingLogs || []).join('\n\n')
+      });
+      if (!res?.result) return show('No timing log on this tab yet. Fill a form first (a page reload clears the logs).', true);
+      show(res.result); // shown first, so it can be selected by hand if the clipboard is refused
+      await navigator.clipboard.writeText(res.result);
+      show('Copied to the clipboard.\n\n' + res.result);
+    } catch (e) {
+      show('Could not copy: ' + e.message + '\n\n' + $('status').textContent, true);
+    }
+  };
   $('save').onclick = async () => {
     try {
       const parsed = JSON.parse($('cfg').value);
